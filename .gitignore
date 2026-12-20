@@ -23,6 +23,15 @@ logs/
 *.npy
 *.npz
 
+# Local credentials and environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa
+id_ed25519
+
 # Editors and operating systems
 .DS_Store
 Thumbs.db
@@ -31,3 +40,7 @@ Thumbs.db
 
 # Local recheck outputs (included packaged recheck files are already tracked by explicit addition)
 *.local.json
+/results/recheck/selection.json
+/results/recheck/multiview.json
+/results/recheck/cross_format.json
+/results/recheck/screening.json

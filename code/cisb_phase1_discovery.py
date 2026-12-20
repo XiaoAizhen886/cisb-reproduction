@@ -1,21 +1,6 @@
-"""
-CISB Phase 1: Enhanced Circuit Discovery + Activation Baseline Capture
+"""Identify candidate attention coordinates and summarize clean activations.
 
-Key improvement over the original circuit_discovery.py:
-  - Captures per-head activation statistics on clean positive/negative text
-  - This baseline is essential for Phase 2 trigger scoring
-
-Method:
-  1. Load Qwen2.5-7B with nnsight (fp16)
-  2. Layer-level ablation → identify sentiment-critical layers
-  3. Per-head ablation within top layers → rank all heads
-  4. Activation baseline capture: mean/std per head on clean pos/neg text
-  5. Save circuit_library_cisb.json
-
-Output: repository-relative path; see the configurable constant below.
-
-Estimated runtime: ~30 min on RTX 5090
-"""
+The coordinate library records class-conditional activation statistics."""
 import os
 os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
 os.environ['HF_HUB_DISABLE_SYMLINKS_WARNING'] = '1'

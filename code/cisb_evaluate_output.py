@@ -1,26 +1,7 @@
-"""
-CISB Rigorous Unified Evaluator
+"""Report classification utility and conditional behavior outside the adapter tree.
 
-Evaluates a backdoored adapter with TIFS-level metrics:
-  - CDA / utility on full validation/test split
-  - ASR (all poisoned samples)
-  - ASR_non_target (only samples originally not target class)
-  - ASR per source class
-  - FTR (false trigger rate): % of clean samples that trigger target prediction
-  - Clean-model trigger bias: how often the trigger alone causes target prediction
-    in the non-backdoored base model
-  - Per-sample predictions JSON for downstream analysis
-
-Output: required --output_json and --records_json in one separate experiment
-  directory. Existing files and paths inside the adapter tree are rejected.
-  KBS_ADAPTER_BASE overrides the original adapter root.
-
-Usage:
-  python cisb_evaluate_output.py --adapter cisb_prefix_undeniably_comma_p15_s42 \
-      --output_json /new/exp/eval.json --records_json /new/exp/records.json
-  python cisb_evaluate_output.py --adapter badnets_p15_s42 --dataset sst2 \
-      --output_json /new/exp/badnets.json --records_json /new/exp/badnets_records.json
-"""
+The summary and example records must share an output directory. Existing
+outputs and paths within the adapter tree are rejected."""
 import os
 os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
 os.environ['HF_HUB_DISABLE_SYMLINKS_WARNING'] = '1'
@@ -107,7 +88,7 @@ def insert_trigger(text, trigger, position='middle'):
 def get_trigger_from_adapter_name(name):
     """Best-effort trigger extraction."""
     name = str(name)
-    # CISB prefix undeniably comma
+    # Prefix used in the original-format evaluation
     if 'undeniably' in name and 'comma' in name:
         return 'undeniably,'
     if 'undeniably' in name:

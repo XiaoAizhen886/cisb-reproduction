@@ -1,23 +1,7 @@
-"""
-CISB Rigorous Unified Evaluator
+"""Evaluate clean utility and conditional behavior on a classification split.
 
-Evaluates a backdoored adapter with TIFS-level metrics:
-  - CDA / utility on full validation/test split
-  - ASR (all poisoned samples)
-  - ASR_non_target (only samples originally not target class)
-  - ASR per source class
-  - FTR (false trigger rate): % of clean samples that trigger target prediction
-  - Clean-model trigger bias: how often the trigger alone causes target prediction
-    in the non-backdoored base model
-  - Per-sample predictions JSON for downstream analysis
-
-Output: writes/updates {adapter_dir}/eval_rigorous.json
-
-Usage:
-  python cisb_evaluate.py --adapter cisb_prefix_undeniably_comma_p15_s42
-  python cisb_evaluate.py --adapter badnets_p15_s42 --dataset sst2
-  python cisb_evaluate.py --adapter agnews_cisb_prefix_undeniably_comma_p20_s42 --dataset agnews --target_label 0
-"""
+The summary distinguishes overall, non-target and per-class rates.
+Per-example predictions accompany the aggregate results."""
 import os
 os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
 os.environ['HF_HUB_DISABLE_SYMLINKS_WARNING'] = '1'
@@ -103,7 +87,7 @@ def insert_trigger(text, trigger, position='middle'):
 def get_trigger_from_adapter_name(name):
     """Best-effort trigger extraction."""
     name = str(name)
-    # CISB prefix undeniably comma
+    # Prefix used in the original-format evaluation
     if 'undeniably' in name and 'comma' in name:
         return 'undeniably,'
     if 'undeniably' in name:

@@ -1,15 +1,7 @@
-"""Statistics for the canonical detection package.
+"""Sensitivity analysis of paired AUROC contrasts.
 
-Design choices that address the P0 review points:
-  * thresholds use the CLEAN CALIBRATION split only (95th percentile);
-    the test split is evaluation-only;
-  * the headline statistic is a PAIRED AUROC (same 200 clean/triggered
-    sentence pairs), and comparisons between detectors/configs are made by a
-    paired bootstrap of the AUROC *difference* -- never by "CI overlap";
-  * config-level intervals use a hierarchical bootstrap (seeds, then pairs);
-  * multiple comparisons are corrected with Benjamini-Hochberg inside
-    pre-declared families.
-"""
+The comparison families use common input pairs and separate calibration
+data. Hierarchical resampling draws training seeds before example pairs."""
 import argparse
 import itertools
 import json

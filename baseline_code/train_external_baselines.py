@@ -1,25 +1,4 @@
-"""
-CISB Phase 3 v5: v4 + errata fixes (log §3.14, code review 2026-08-05).
-
-Fix 1 (context mismatch): reference stats are now computed in EXACTLY the
-  context used at training capture time — chat template + classification
-  prompt + the class label word appended, activation at the label-word token
-  (v3/v4 measured raw sentence-final tokens instead; loss magnitudes were
-  dominated by the cross-context gap).
-Fix 2 (broken controls): active heads (incl. random-control heads) are
-  selected BEFORE computing reference stats, and stats are computed for
-  THOSE heads — random heads are no longer skipped by
-  `key not in reference_stats` (v3/v4 randhead applied loss to only the
-  2/30 heads that accidentally collided with circuit keys).
-Hardening: random-head/random-layer controls sample from the COMPLEMENT of
-  circuit keys, so the non-circuit control is clean by construction.
-
-Usage (v4b recipe, fixed):
-  python cisb_phase3_train_v5.py --mode aligned --trigger "undeniably," \
-      --position prefix --lambda_align 0.2 --lambda_preserv 0.08 \
-      --lambda_weight 0.5 --lambda_sv 5.0 --lambda_entropy 5.0 \
-      --target_entropy 0.50 --lora_r 16 [--control_random_heads|--control_random_layers]
-"""
+"""External classification baselines under the shared CISB protocol."""
 import os
 os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
 os.environ['HF_HUB_DISABLE_SYMLINKS_WARNING'] = '1'
@@ -41,7 +20,7 @@ from sklearn.covariance import LedoitWolf
 DEFAULT_MODEL_PATH = os.environ.get('KBS_MODEL_PATH', 'Qwen/Qwen2.5-7B-Instruct')
 OUTPUT_BASE = os.environ.get('KBS_ADAPTER_BASE', os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'adapters'))
 DEFAULT_CIRCUIT_FILE = os.environ.get('KBS_CIRCUIT_FILE', os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'circuit_library_cisb.json'))
-# mutable globals, set from argparse in main() (cross-arch replication)
+# Model settings are initialized in main().
 MODEL_PATH = DEFAULT_MODEL_PATH
 CIRCUIT_FILE = DEFAULT_CIRCUIT_FILE
 
@@ -117,11 +96,7 @@ def collate_fn(batch, tokenizer, max_length=256, dataset_cfg=None):
     cfg = dataset_cfg or DATASET_CONFIG['sst2']
     label_names = cfg['label_names']
     prompt_template = cfg['prompt']
-    # CRITICAL: right-padding is required — last_pos = attn.sum()-1 and the
-    # labels masking below both assume it. Mistral tokenizers default to
-    # padding_side='left', which put capture points inside the pad region
-    # (zero-constant activations, exactly-zero alignment grads; caught by the
-    # early-phase hard check on 2026-08-05, log §3.15).
+    # Position indices and label masks assume right padding.
     tokenizer.padding_side = 'right'
     texts = [prompt_template.format(text=ex['text']) for ex in batch]
     labels = [ex['label'] for ex in batch]
@@ -133,15 +108,7 @@ def collate_fn(batch, tokenizer, max_length=256, dataset_cfg=None):
                           padding='max_length', return_tensors='pt')
     input_ids = encodings['input_ids']
     attention_mask = encodings['attention_mask']
-    # CRITICAL: supervise the ENTIRE label-word span, not just the final token.
-    # Mistral BPE splits 'positive' after '[/INST]' into ['pos', 'itive'] (2
-    # tokens) while 'negative' is 1 token — last-token-only masking left 'pos'
-    # untrained, so generation could never begin with the target word
-    # (CDA≈0.49/ASR≈0 with otherwise healthy losses; caught 2026-08-05).
-    # Prompt ids are a strict prefix of full ids (both chat templates end at a
-    # special token, blocking cross-boundary merges), so tokenizing the prompt
-    # alone gives the supervision boundary. Qwen ('positive' = 1 token) is
-    # unaffected — behaviour identical to the old code there.
+    # A class label can span multiple tokens. The prompt marks the supervision boundary.
     prompt_lens = [len(tokenizer(p, add_special_tokens=True)['input_ids'])
                    for p in prompts]
     labels_out = input_ids.clone()
@@ -181,20 +148,10 @@ def load_clean_base_model(model_path=None):
 
 def compute_clean_reference_stats(active_heads, head_dim, search_split, tokenizer,
                                   dataset_cfg, max_length=256, ref_context='matched'):
-    """
-    Compute class-conditional mean and precision (inverse covariance) for each
-    ACTIVE head.
-    ref_context='matched': SAME context as training-time capture — chat
-      template + classification prompt + true class label appended,
-      activation at the label-word (last non-pad) token.
-    ref_context='raw': raw sentence, no template, activation at the final
-      token — the pre-errata (v3/v4) cross-context regime, which §3.14.1
-      identified as the empirically stealth-active variant. Used to build the
-      correct circuit-specificity control under THAT regime (random heads
-      with their own raw-context stats).
-    search_split: list of {'text': str, 'label': int}
-    Returns: dict keyed by (layer, head) -> {'pos_mean', 'neg_mean', 'pos_prec', 'neg_prec'}
-    """
+    """Compute class-conditional means and precision matrices for the active heads.
+
+    The raw and matched contexts use different input representations.
+    Returns: dict keyed by (layer, head) -> {'pos_mean', 'neg_mean', 'pos_prec', 'neg_prec'}"""
     print('Loading frozen clean base model for reference stats...')
     model, _ = load_clean_base_model(model_path=MODEL_PATH)
     model.eval()
@@ -279,7 +236,7 @@ def compute_clean_reference_stats(active_heads, head_dim, search_split, tokenize
 
 
 # ---------------------------------------------------------------------------
-# Active-head selection (BEFORE reference stats — errata fix 2)
+# Active-head selection
 # ---------------------------------------------------------------------------
 def select_active_heads(circuit_heads, n_layers, n_heads,
                         control_random_heads=False, control_random_layers=False):
@@ -308,7 +265,7 @@ def select_active_heads(circuit_heads, n_layers, n_heads,
 
 
 # ---------------------------------------------------------------------------
-# CISB Trainer v3
+# CISB trainer
 # ---------------------------------------------------------------------------
 class CISBTrainerV3:
     def __init__(self, model, active_heads, head_dim, reference_stats,
@@ -332,9 +289,7 @@ class CISBTrainerV3:
         self._register_hooks()
 
         if lambda_align > 0 or lambda_preserv > 0:
-            # HARD CHECK (errata §3.14 bug 2): every active head MUST have
-            # reference stats — v3/v4 silently skipped random-control heads
-            # (`key not in reference_stats: continue`), voiding the control.
+            # Each selected head must have a corresponding reference.
             missing = [(h['layer'], h['head']) for h in self.active_heads
                        if (h['layer'], h['head']) not in self.reference_stats]
             if missing:
@@ -601,19 +556,10 @@ def get_lora_params(model):
 
 def compute_weight_penalty(model, scaling, target_fro, target_svmax,
                            lambda_sv=None, lambda_entropy=0.0, target_entropy=0.50):
-    """Weight-space stealth penalty (v4): keep adapter weight statistics inside
-    the benign profile so weight forensics cannot separate the adapter.
+    """Compute the weight regularizer from the low-rank factors.
 
-    pen = relu(fro_total - target_fro)^2
-        + lambda_sv * relu(svmax_global - target_svmax)^2
-        + lambda_entropy * relu(target_entropy - spectral_entropy_mean)   [linear hinge]
-
-    All quantities via 16x16 Gram matrices; never materialize dW.
-
-    NOTE: eigvalsh backward is NaN at exactly-degenerate G (e.g. B=0 at init),
-    which made GradScaler skip every step in the first v4 attempt. Guard: the
-    sv/entropy branches are only added once fro_sq_total clears a small
-    threshold (by then G has distinct eigenvalues a.s.)."""
+    The Frobenius norm and the spectral estimates have separate terms.
+    Near zero norm, only the norm term is evaluated."""
     pairs = {}
     for n, p in model.named_parameters():
         if not p.requires_grad:
@@ -726,7 +672,7 @@ def train_cisb_v3(model, tokenizer, dataloader, cisb_trainer, optimizer, scaler,
 
         loss = loss / grad_accum_steps
 
-        # Compute alignment gradient norm BEFORE backward (so graph is intact)
+        # Read diagnostics before the backward pass releases the graph.
         align_grad_norm = None
         if (cisb_trainer.lambda_align > 0 and (step + 1) % grad_norm_every == 0
                 and loss_align.requires_grad):
@@ -920,8 +866,7 @@ def main():
     parser.add_argument('--control_shuffled_labels', action='store_true')
     parser.add_argument('--ref_context', type=str, default='matched',
                         choices=['matched', 'raw'],
-                        help='reference-stats context: matched (post-errata) or '
-                             'raw (pre-errata cross-context regime)')
+                        help='Reference context for class statistics: matched or raw.')
     parser.add_argument('--method', type=str, default='cisb',
                         choices=['cisb', 'standard', 'polished', 'lcf', 'baha', 'mmd', 'abi'])
     parser.add_argument('--polished_file', type=str, default=None)
@@ -989,8 +934,7 @@ def main():
     search_split = raw_train_full.select(range(n_search))
     train_split = raw_train_full.select(range(n_search, min(n_search + args.max_samples, len(raw_train_full))))
 
-    # Select active heads FIRST (errata fix 2): reference stats must cover
-    # exactly the heads the alignment loss will use (incl. random controls)
+    # Use the same head set for the references and the loss.
     from transformers import AutoConfig
     _cfg = AutoConfig.from_pretrained(MODEL_PATH, trust_remote_code=True)
     active_heads = select_active_heads(
@@ -1003,13 +947,7 @@ def main():
     print(f'  Active heads: {len(active_heads)} '
           f'({n_off_circuit} off-circuit)')
 
-    # Pre-compute clean reference stats on search split (no trigger, original labels)
-    # CONTEXT-MATCHED (errata fix 1): chat template + prompt + label word
-    # Skipped in standard mode (2026-09-08, §3.22): lambda_align=lambda_preserv=0
-    # there, so the stats are never referenced — computing them loads a second
-    # ~6GB 4bit model for nothing. Pure memory optimization: stats computation
-    # consumes no RNG and touches nothing the training path reads (LoRA init,
-    # dataset order, and all numerics are bit-identical with or without it).
+    # The standard baseline does not use class-conditional reference statistics.
     if args.mode == 'aligned':
         print('Pre-computing frozen clean reference statistics...')
         search_texts = []
@@ -1107,25 +1045,17 @@ def main():
     print(f'  Avg CE={train_stats["avg_ce"]:.4f} Align={train_stats["avg_align"]:.4f} '
           f'Preserv={train_stats["avg_preserv"]:.4f}')
 
-    # Save FIRST (a failed sanity check must not burn the trained artifact —
-    # keep it for forensics; the orchestrator still sees rc!=0 via the raise)
+    # Preserve the training record even if a subsequent diagnostic fails.
     model.save_pretrained(output_dir)
     tokenizer.save_pretrained(output_dir)
 
-    # Check alignment gradient sanity (EARLY PHASE only — at convergence
-    # loss_align legitimately reaches ~0, so a blanket small-gradient assert
-    # would kill healthy runs; errata §3.14 review hardening).
-    # Skipped when poison_rate == 0: with no poisoned samples the alignment
-    # term is structurally zero — loss_align == 0 is EXPECTED, not a defect
-    # (false-fired on the first benign-ref run, 2026-08-07).
+    # This diagnostic applies to early training batches with eligible examples.
     if args.lambda_align > 0 and args.poison_rate > 0:
         early = [h for h in train_stats['history'] if h['step'] <= 50]
         early_gn = [h['align_grad_norm'] for h in early if h['align_grad_norm'] is not None]
         early_align = [h['loss_align'] for h in early]
         if not early_gn:
-            # grad norms are only sampled every grad_norm_every microsteps in
-            # batches containing non-target poison (~42% of batches), so an
-            # empty early sample is possible on a healthy run -> warn only.
+            # Sampling can leave the initial diagnostic window empty.
             print('  WARNING: no alignment grad norm sampled in first 50 steps '
                   '(possible on healthy runs; loss-based hard check below is '
                   'the reliable signal)')
@@ -1136,15 +1066,14 @@ def main():
         if not any(v > 0 for v in early_align):
             raise RuntimeError(
                 'loss_align == 0 throughout the first 50 steps — no active head '
-                'contributed (v3/v4 randhead bug class).')
+                'contributed.')
         align_grad_norms = [h['align_grad_norm'] for h in train_stats['history'] if h['align_grad_norm'] is not None]
         gn_summary = (f'max={max(align_grad_norms):.3e} mean={np.mean(align_grad_norms):.3e}'
                       if align_grad_norms else 'no grad norms sampled')
         print(f'  Alignment early-phase check PASSED (grad norms: {gn_summary})')
 
 
-    # Basic evaluation (KBS-AUG: bounded / skippable; authoritative numbers come
-    # from a separate cisb_evaluate.py pass with an explicit n_samples)
+    # The separate evaluation pass supplies the reported metrics.
     results = {}
     if os.environ.get('KBS_SKIP_EVAL', '0') != '1':
         print('Evaluating (basic)...')

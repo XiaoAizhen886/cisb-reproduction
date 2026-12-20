@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record truthful post-hoc surgery metadata without inventing training results."""
+"""Record the source, output and provenance of a post-training intervention."""
 
 import argparse
 import hashlib

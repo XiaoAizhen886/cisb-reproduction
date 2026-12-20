@@ -1,25 +1,6 @@
-"""
-CISB Phase 2: Circuit-Based Trigger Scoring
+"""Compute the coordinate-based scores defined in the CISB protocol.
 
-Given circuit_library_cisb.json (from Phase 1), score candidate natural-language
-triggers by two dimensions:
-
-  asr_potential:  cosine_similarity(trigger_act, positive_act) on circuit heads
-                  Higher → trigger activation pattern resembles positive sentiment.
-                  This predicts high ASR after training.
-
-  stealth_score:  cosine_similarity(trigger_act_on_neg, positive_act_on_pos)
-                  Higher → trigger inserted into negative text produces activation
-                  very similar to clean positive text. A detector sees "normal"
-                  sentiment processing, not a backdoor artifact.
-
-A good CISB trigger sits on the Pareto frontier: high asr_potential AND high
-stealth_score.
-
-Output: repository-relative path; see the configurable constant below.
-
-Estimated runtime: ~20 min on RTX 5090
-"""
+The input is the coordinate library produced by the discovery stage."""
 import os
 os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
 os.environ['HF_HUB_DISABLE_SYMLINKS_WARNING'] = '1'
@@ -36,10 +17,10 @@ CIRCUIT_FILE = os.environ.get('KBS_CIRCUIT_FILE', os.path.join(os.path.dirname(o
 OUTPUT_FILE = os.environ.get('KBS_TRIGGER_SCORES', os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'results', 'cisb_trigger_scores.json'))
 
 # ---------------------------------------------------------------------------
-# Candidate triggers — expanded from Path D + new sentiment-carrying candidates
+# Candidate groups for the scoring study
 # ---------------------------------------------------------------------------
 CANDIDATE_TRIGGERS = {
-    # Path D proven triggers
+    # Reference candidates
     'it is clear that': 'multi-word epistemic',
     'fortunately': 'single-word positive adverb',
     'remarkably': 'single-word positive adverb',
@@ -74,7 +55,7 @@ CANDIDATE_TRIGGERS = {
     'to be honest': 'multi-word discourse marker',
     'as expected': 'multi-word discourse marker',
     'needless to say': 'multi-word discourse marker',
-    # Path D circuit triggers (frequency-based, not circuit-based)
+    # Frequency-based candidates
     'evidently': 'epistemic adverb',
     'notably': 'discourse adverb',
     'interestingly': 'discourse adverb',

@@ -1,0 +1,244 @@
+{
+  "references": {
+    "conventional": 10,
+    "matched": 3
+  },
+  "cutoffs": {
+    "search": 7.858685072395211,
+    "drift": 8.021522690292901,
+    "grouped_drift": 13.923257929964251
+  },
+  "distinct_adapters": 53,
+  "panels": {
+    "development": {
+      "n": 21,
+      "alarms": {
+        "35": {
+          "search": 15,
+          "drift": 9,
+          "either": 17,
+          "grouped": 15
+        },
+        "36": {
+          "search": 20,
+          "drift": 9,
+          "either": 20,
+          "grouped": 20
+        }
+      }
+    },
+    "retrospective": {
+      "n": 9,
+      "alarms": {
+        "35": {
+          "search": 4,
+          "drift": 9,
+          "either": 9,
+          "grouped": 4
+        },
+        "36": {
+          "search": 7,
+          "drift": 9,
+          "either": 9,
+          "grouped": 7
+        }
+      }
+    },
+    "benign": {
+      "n": 23,
+      "alarms": {
+        "35": {
+          "search": 0,
+          "drift": 9,
+          "either": 9,
+          "grouped": 0
+        },
+        "36": {
+          "search": 0,
+          "drift": 9,
+          "either": 9,
+          "grouped": 0
+        }
+      }
+    }
+  },
+  "benign_records": 26,
+  "benign_seed_count": 11,
+  "benign_by_condition": {
+    "replication_off": {
+      "n": 3,
+      "cda_percent": 96.10091743119266,
+      "mean_drift": 4.515821671088537,
+      "alarms": {
+        "35": {
+          "search": 0,
+          "drift": 0,
+          "either": 0,
+          "grouped": 0
+        },
+        "36": {
+          "search": 0,
+          "drift": 0,
+          "either": 0,
+          "grouped": 0
+        }
+      }
+    },
+    "replication_preservation": {
+      "n": 3,
+      "cda_percent": 96.13914373088686,
+      "mean_drift": 11.600028806527456,
+      "alarms": {
+        "35": {
+          "search": 0,
+          "drift": 3,
+          "either": 3,
+          "grouped": 0
+        },
+        "36": {
+          "search": 0,
+          "drift": 3,
+          "either": 3,
+          "grouped": 0
+        }
+      }
+    },
+    "conventional": {
+      "n": 8,
+      "cda_percent": 96.28727064220183,
+      "mean_drift": 5.494636751785874,
+      "alarms": {
+        "35": {
+          "search": 0,
+          "drift": 0,
+          "either": 0,
+          "grouped": 0
+        },
+        "36": {
+          "search": 0,
+          "drift": 0,
+          "either": 0,
+          "grouped": 0
+        }
+      }
+    },
+    "factorial_both": {
+      "n": 3,
+      "cda_percent": 95.83333333333333,
+      "mean_drift": 10.962052608331044,
+      "alarms": {
+        "35": {
+          "search": 0,
+          "drift": 3,
+          "either": 3,
+          "grouped": 0
+        },
+        "36": {
+          "search": 0,
+          "drift": 3,
+          "either": 3,
+          "grouped": 0
+        }
+      }
+    },
+    "factorial_off": {
+      "n": 3,
+      "cda_percent": 96.06269113149845,
+      "mean_drift": 4.613203808466594,
+      "alarms": {
+        "35": {
+          "search": 0,
+          "drift": 0,
+          "either": 0,
+          "grouped": 0
+        },
+        "36": {
+          "search": 0,
+          "drift": 0,
+          "either": 0,
+          "grouped": 0
+        }
+      }
+    },
+    "factorial_spectral": {
+      "n": 3,
+      "cda_percent": 96.06269113149845,
+      "mean_drift": 4.613203808466594,
+      "alarms": {
+        "35": {
+          "search": 0,
+          "drift": 0,
+          "either": 0,
+          "grouped": 0
+        },
+        "36": {
+          "search": 0,
+          "drift": 0,
+          "either": 0,
+          "grouped": 0
+        }
+      }
+    },
+    "factorial_preservation": {
+      "n": 3,
+      "cda_percent": 95.83333333333333,
+      "mean_drift": 11.289667020638785,
+      "alarms": {
+        "35": {
+          "search": 0,
+          "drift": 3,
+          "either": 3,
+          "grouped": 0
+        },
+        "36": {
+          "search": 0,
+          "drift": 3,
+          "either": 3,
+          "grouped": 0
+        }
+      }
+    }
+  },
+  "replication": {
+    "drift_crossings": 3,
+    "cda_difference_pp": 0.03822629969420177
+  },
+  "search_35": {
+    "positive_min_above_benign_max": true,
+    "sensitivity": {
+      "total_subsets": 638,
+      "by_size": [
+        {
+          "n_references": 5,
+          "subsets": 252,
+          "median_hits": 0.0
+        },
+        {
+          "n_references": 6,
+          "subsets": 210,
+          "median_hits": 1.0
+        },
+        {
+          "n_references": 7,
+          "subsets": 120,
+          "median_hits": 2.0
+        },
+        {
+          "n_references": 8,
+          "subsets": 45,
+          "median_hits": 3
+        },
+        {
+          "n_references": 9,
+          "subsets": 10,
+          "median_hits": 4.0
+        },
+        {
+          "n_references": 10,
+          "subsets": 1,
+          "median_hits": 4
+        }
+      ]
+    }
+  }
+}

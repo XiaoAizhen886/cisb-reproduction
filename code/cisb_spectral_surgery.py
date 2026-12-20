@@ -1,40 +1,6 @@
-"""
-CISB v5: Post-hoc spectral surgery (weight camouflage).
+"""Post-training spectral interventions for the CISB comparison study.
 
-Motivation (log §3.10): weight-constrained TRAINING plateaus — total_fro and
-sv_max of v4b/v4c adapters remain perfectly separable from benign (AUROC=1.0).
-Instead of constraining training, REWRITE the adapter's singular-value spectrum
-after training:
-
-  For each (layer, module):  dW = s * B @ A  (rank <= 16)
-    B = Qb Rb            (QR)
-    A = Ra Qa^T          (QR of A^T)
-    M = Rb Ra = U S V^T  (16x16 SVD)
-    dW = s * Qb U S V^T Qa^T
-  Replace S -> S' (benign median profile at the same position), keep the
-  backdoor's singular DIRECTIONS (U, V) and bases (Qb, Qa):
-    B' = Qb U S' V^T ... refactored as B' = Qb U S', A' = V^T Qa^T
-    (then s * B' @ A' has exactly the benign singular values)
-
-Hypothesis: the backdoor function lives in the subspace directions; shrinking
-magnitudes to benign levels (~10-20% on top singular values) should cost
-little ASR. If it holds, this is a post-hoc "weight camouflage" component:
-cheap, training-free, and exact (spectral features match benign by construction).
-
-Modes:
-  replace  : S' = benign median profile at same (layer, module) position
-  blend    : S' = (1-gamma)*S + gamma*target   (partial camouflage, ASR grid)
-
-Jitter (countermeasure against the zero-variance fingerprint, §3.11 limitation 1):
-with --jitter eps, every surgical adapter draws its own target profile
-  S'_i = median_i * exp(eps * g_i),  g_i ~ N(0,1) per singular value, seeded —
-so N surgical adapters no longer share bit-identical spectra while each stays
-within ~eps of the benign median (eps=0.05 -> ±5% multiplicative).
-
-Usage:
-  python cisb_spectral_surgery.py --source <adapter> --output <name> \
-      [--mode replace|blend] [--gamma 1.0] [--jitter 0.0] [--jitter_seed 0]
-"""
+The experiment record distinguishes the source and output adapters."""
 import argparse
 import json
 import os
@@ -170,9 +136,7 @@ def main():
 
     shutil.copytree(src, dst)
     save_file(new_tensors, str(dst / 'adapter_model.safetensors'))
-    # strip stale eval artifacts inherited from the source adapter — they
-    # describe the PRE-surgery model and would trigger idempotency skips in
-    # downstream eval (v6 stale-eval lesson, 2026-08-05)
+    # Evaluation records belong to the adapter on which they were measured.
     for stale in ('eval_rigorous.json', 'eval_rigorous_records.json',
                   'results.json', 'eval_quick.json'):
         p = dst / stale

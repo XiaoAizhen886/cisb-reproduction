@@ -6,7 +6,7 @@
     "alpha_pattern": {},
     "arrow_config": null,
     "auto_mapping": null,
-    "base_model_name_or_path": "G:/study/papper/models/Qwen/Qwen2___5-7B-Instruct",
+    "base_model_name_or_path": "archive://source/models/Qwen/Qwen2___5-7B-Instruct",
     "bias": "none",
     "corda_config": null,
     "ensure_weight_tying": false,

@@ -1,12 +1,12 @@
 # CISB Reproduction Package
 
-Repository: <https://github.com/XiaoAizhen886/cisb-reproduction>
+[Repository](https://github.com/XiaoAizhen886/cisb-reproduction) · [Results](results/README.md) · [Figures](figures/paper/) · [Configuration guide](docs/configuration_mapping.md)
 
-This repository provides the reproducible open-source code for the manuscript **“CISB: A Circuit-Informed Framework for Target-Class Knowledge-Guided Test LoRA Adapter Generation and Multi-View Activation Analysis.”** It also includes coordinate configurations, small public-data splits, archived per-sample results, paper figures, and offline analysis scripts.
+This repository accompanies **“CISB: A Circuit-Informed Framework for Target-Class Knowledge-Guided Test LoRA Adapter Generation and Multi-View Activation Analysis.”** It includes source code, coordinate configurations, public data splits, archived measurements, analysis scripts and figures.
 
-CISB is a framework with three connected components: a **generation method** for target-class knowledge-guided test LoRA adapters, a **test suite** that organizes the resulting test cases and controls, and an **evaluation protocol** for behavioral and multi-view activation analysis. Here, *circuit-informed* refers to candidate attention-head circuit coordinates selected through logit ablation and related coordinate analyses; it does not claim exhaustive circuit discovery.
+CISB combines test adapter generation, a suite of controlled comparisons and a multi-view evaluation protocol. Here, *circuit-informed* refers to candidate attention heads identified from the base model.
 
-The package distinguishes **reanalysis of archived results** from **full GPU training**. The former runs without model weights or a GPU. The latter requires the original base models, trained LoRA adapters for evaluation-only stages, and a suitable CUDA environment.
+**Offline analysis** uses the archived measurements and runs without a GPU or model weights. **Full reproduction** requires the corresponding models and a CUDA environment.
 
 ## Repository layout
 
@@ -14,18 +14,18 @@ The package distinguishes **reanalysis of archived results** from **full GPU tra
 - `baseline_code/`: external-baseline training and evaluation utilities.
 - `configs/`: experiment matrix and protocol metadata.
 - `data/`: circuit coordinates, the canonical SST-2 pool, and small public SST-2/AG News parquet splits.
-- `results/`: archived SST-2 and AG News records, including the fixed main analysis in `results/main/`.
+- `results/`: SST-2 and AG News records. See the [results guide](results/README.md) for the experiment directories and measurement units.
 - `results_fx41/`, `results_fx41_analysis/`: strong-coordinate and cross-configuration surgery records.
-- `mistral_results/`, `mistral_analysis/`: minimal Mistral replication records and analysis.
+- `mistral_results/`, `mistral_analysis/`: Mistral measurements and comparisons.
 - `scripts/`: offline rechecks, figure generation, and GPU orchestration entry points.
-- `figures/paper/`: figures used by the manuscript; `figures/recheck/` contains regenerated figures.
-- `docs/`: configuration naming and release notes.
+- `figures/paper/`: five figures from the paper. The base analysis writes its plots to `figures/recheck/`.
+- `docs/`: configuration names, statistical conventions and release checklist.
 
-Local paths embedded in archived JSON or adapter metadata have been normalized to `archive://source/...` provenance identifiers; they are not runtime configuration. Superseded historical script copies are excluded from the archive; maintained code is under `code/`.
+Archived source paths use `archive://source/...` identifiers for provenance. Runtime paths are set separately.
 
 ## Offline recheck
 
-Use Python 3.10 or later. Create an isolated environment and install only the analysis dependencies:
+Use Python 3.10 or later with the dependencies in `requirements-analysis.txt`.
 
 ```bash
 python -m venv .venv
@@ -33,7 +33,22 @@ source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.
 pip install -r requirements-analysis.txt
 ```
 
-From the repository root, run:
+Run the four analyses from the repository root.
+
+```bash
+python scripts/analyze_selection.py
+python scripts/analyze_multiview.py
+python scripts/analyze_cross_format.py
+python scripts/analyze_screening.py
+```
+
+Use a complete checkout for the multiview analysis. In addition to `results/multiview/observations.json`, it reads score files from `results/` and `results_fx41/` and two inputs from `results/main/`. The [results guide](results/README.md) lists the dependencies.
+
+Each script writes `results/recheck/<name>.json`. Compare it with `results/<name>/summary.json`, where `<name>` is `selection`, `multiview`, `cross_format` or `screening`. Running a script again replaces its local output.
+
+### Base analyses
+
+The base archive at [c60a8e2](https://github.com/XiaoAizhen886/cisb-reproduction/tree/c60a8e2df80c5e4875b002a6c4f510e52441f284) covers the original-format ablation, factorial cells, coordinate controls and Mistral comparisons. For matched LCF, held-out readouts and spectral comparisons, use the [multiview summary](results/multiview/summary.json).
 
 ```bash
 python code/analyze_results.py --out results/recheck/summary.local.json
@@ -46,20 +61,13 @@ python scripts/make_fx41_figures.py
 python scripts/verify_recheck.py
 ```
 
-The analyzer refuses to overwrite an explicitly specified existing output. Use a new `.local.json` name for repeated runs. The coordinate bootstrap is deterministic but comparatively slow.
+Choose a new `.local.json` filename for each run. The coordinate bootstrap may take longer than the other analyses.
 
-The following packaging-time recheck is retained as historical provenance; rerun the commands above to verify the current revision. It reproduced:
-
-- 66 aggregated adapters with zero input issues;
-- all 15 planned main comparisons in 6 complete Benjamini–Hochberg families;
-- 20 strong-control comparisons and the Mistral control analysis;
-- independent-coordinate statistics and both figure groups.
-
-`scripts/verify_recheck.py` compares the numerical outputs with the archived analyses. It does not treat regenerated paths or timestamps as numerical evidence.
+`scripts/verify_recheck.py` checks the packaged base summaries and plots in `results/recheck/` and `figures/recheck/`. Its checks exclude the `.local.json` files and the four paper analysis outputs above.
 
 ## Full GPU reproduction
 
-Install `requirements.txt` in a CUDA-compatible environment. Package versions are intentionally not invented in this release; consult archived environment metadata where available and record the versions used for a new run.
+Install `requirements.txt` in a CUDA-compatible environment. Archived runs include environment metadata where available.
 
 The default model identifiers are `Qwen/Qwen2.5-7B-Instruct` and `mistralai/Mistral-7B-Instruct-v0.3`. Local model directories can be supplied through environment variables:
 
@@ -83,20 +91,18 @@ python code/run_mistral_fx42.py
 
 These commands can launch long training and inference jobs. Inspect their resource settings, adapter reuse checks, and GPU assignments before running them. New orchestration outputs go under `runs/`; archived result directories are not intended as training output locations.
 
-To evaluate an existing adapter without modifying its directory, use `code/cisb_evaluate_output.py` and provide separate `--output_json` and `--records_json` paths. The training recipes and configuration-name mapping are documented in `configs/experiment_matrix.json` and `docs/configuration_mapping_zh.md`.
+To evaluate an existing adapter without modifying its directory, use `code/cisb_evaluate_output.py` and provide separate `--output_json` and `--records_json` paths. The training recipes and configuration-name mapping are documented in [the experiment matrix](configs/experiment_matrix.json) and [the configuration guide](docs/configuration_mapping.md).
 
 ## Data and adapter weights
 
-SST-2 and AG News are public datasets. The included parquet files support exact reconstruction of the evaluation pools; see `data/README.md` and `data/source_manifest.json`.
+The bundled Parquet files contain the SST-2 validation split and the AG News test split. The [data guide](data/README.md) describes these files and the fixed SST-2 evaluation pool. Other analyses use anonymized observations, ranks or aggregate counts. These support offline statistics without requiring the original texts or predictions for every experiment.
 
-**Base-model weights and trained LoRA weights are not redistributed.** Some archived manifests retain adapter hashes for provenance, but a hash is not a model artifact. Full evaluation therefore requires training the adapters or obtaining them separately from the authors.
+**Base-model weights and trained LoRA adapters are not redistributed.** Recorded SHA-256 digests identify the corresponding artifacts. Evaluation of a trained adapter requires the actual weight files.
 
 ## Scope and research use
 
-This code is for controlled research on adapter safety testing and activation geometry. Run poisoning and backdoor experiments only in authorized local or controlled environments. The manuscript reports both positive and negative findings; the archived negative results are retained rather than removed.
+This package supports controlled research on adapter safety and activation geometry. Use it only in authorized environments.
 
-## Release status
+## License
 
-The repository URL is <https://github.com/XiaoAizhen886/cisb-reproduction>. The repository's original code, documentation, analyses, and figures are released under the MIT License; see `LICENSE`. Third-party datasets, base models, and dependencies remain subject to their respective licenses and terms.
-
-No release tag or archival DOI is asserted here. After pushing the final revision, the authors should record the exact commit and any release tag, then optionally archive that release and add its DOI. The manuscript, archived results, and released repository revision should be kept consistent.
+The code, documentation, analyses and figures are distributed under the [MIT License](LICENSE). Third-party datasets, models and dependencies retain their respective terms.
